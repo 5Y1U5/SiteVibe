@@ -2,11 +2,16 @@
 # SiteVibe Cron Runner — 予約公開 + 解約処理
 # launchd で5分間隔実行
 
+# launchd の PATH には ~/bin（secretcache・op）も Homebrew も無い
+export PATH="$HOME/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+
 SITE_URL="${SITEVIBE_URL:-https://sitevibe-web.com}"
-TOKEN="${SITEVIBE_CRON_TOKEN:-$(grep JOB_RUNNER_TOKEN /Users/takahashiyuuki/01_開発/01_自社プロダクト/SiteVibe/server/.env 2>/dev/null | cut -d= -f2)}"
+# 鍵は Cloudflare Pages の JOB_RUNNER_TOKEN と同じ値。1Password の Automation 金庫から読む
+TOKEN_REF="op://Automation/JobRunnerToken_SiteVibe/password"
+TOKEN="${SITEVIBE_CRON_TOKEN:-$(secretcache get "$TOKEN_REF" 2>/dev/null)}"
 
 if [ -z "$TOKEN" ]; then
-  echo "$(date): ERROR - SITEVIBE_CRON_TOKEN not set" >> /tmp/sitevibe-cron.log
+  echo "$(date): ERROR - SITEVIBE_CRON_TOKEN not set（${TOKEN_REF} を読めない）" >> /tmp/sitevibe-cron.log
   exit 1
 fi
 
