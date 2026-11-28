@@ -18,18 +18,22 @@ OLD="$(plutil -extract EnvironmentVariables.AGENT_API_TOKEN raw "$P" 2>/dev/null
   || { echo "実行中の依頼があるので止めます。少し待って打ち直してください"; exit 1; }
 
 B="$(mktemp)"; cp "$P" "$B"
-restore() { cp "$B" "$P"; launchctl bootout "gui/$(id -u)/$L" 2>/dev/null || true; launchctl bootstrap "gui/$(id -u)" "$P"; rm -f "$B"; echo "元に戻しました"; }
-plutil -remove EnvironmentVariables.AGENT_API_TOKEN "$P"
+done_ok=0
+restore() { cp "$B" "$P"; launchctl bootout "gui/$(id -u)/$L" 2>/dev/null || true; launchctl bootstrap "gui/$(id -u)" "$P" || true; echo "元に戻しました"; }
+# 途中のどこで落ちても、成功の印が無ければ元の設定に戻す
+trap '[ "$done_ok" = 1 ] || restore; rm -f "$B"' EXIT
 plutil -replace ProgramArguments -json "[\"/bin/bash\",\"$START\"]" "$P"
+plutil -remove EnvironmentVariables.AGENT_API_TOKEN "$P"
 launchctl bootout "gui/$(id -u)/$L" 2>/dev/null || true
 sleep 2
 launchctl bootstrap "gui/$(id -u)" "$P"
 for i in $(seq 1 15); do
   sleep 2
   # /health が動き、鍵付きの窓口が 401 を返さなければ、金庫の鍵で起動できている
-  code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $NEW" localhost:3100/jobs/key-check || true)"
+  # 鍵はコマンドの引数に載せず、標準入力から渡す（ps に見えないように）
+  code="$(printf 'Authorization: Bearer %s\n' "$NEW" | curl -s -o /dev/null -w '%{http_code}' -H @- localhost:3100/jobs/key-check || true)"
   if curl -s localhost:3100/health | grep -q '"status":"ok"' && [ "$code" != 401 ] && [ "$code" != 000 ]; then
-    rm -f "$B"; echo "切り替えました（ジョブランナーは動作中）"; exit 0
+    done_ok=1; echo "切り替えました（ジョブランナーは動作中）"; exit 0
   fi
 done
-echo "起動を確かめられませんでした"; restore; exit 1
+echo "起動を確かめられませんでした"; exit 1

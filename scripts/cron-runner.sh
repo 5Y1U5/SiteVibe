@@ -15,10 +15,11 @@ if [ -z "$TOKEN" ]; then
   exit 1
 fi
 
+# 鍵入りの URL はコマンドの引数に載せず、curl の設定として標準入力から渡す（ps に見えないように）
 # ブログ予約公開チェック
-curl -s -o /dev/null -w "%{http_code}" "${SITE_URL}/api/blog-cron?token=${TOKEN}" >> /tmp/sitevibe-cron.log 2>&1
+printf 'url = "%s"\n' "${SITE_URL}/api/blog-cron?token=${TOKEN}" | curl -s -o /dev/null -w "%{http_code}" -K - >> /tmp/sitevibe-cron.log 2>&1
 echo " blog-cron $(date)" >> /tmp/sitevibe-cron.log
 
 # 解約自動処理チェック（1日1回で十分だが、冪等なので5分毎でもOK）
-curl -s -o /dev/null -w "%{http_code}" "${SITE_URL}/api/cancel-cron?token=${TOKEN}" >> /tmp/sitevibe-cron.log 2>&1
+printf 'url = "%s"\n' "${SITE_URL}/api/cancel-cron?token=${TOKEN}" | curl -s -o /dev/null -w "%{http_code}" -K - >> /tmp/sitevibe-cron.log 2>&1
 echo " cancel-cron $(date)" >> /tmp/sitevibe-cron.log
